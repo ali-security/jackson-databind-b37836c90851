@@ -171,15 +171,15 @@ public class JDKStringLikeTypeDeserTest
     public void testInetSocketAddress() throws IOException
     {
         InetSocketAddress address = MAPPER.readValue(q("127.0.0.1"), InetSocketAddress.class);
-        assertEquals("127.0.0.1", address.getAddress().getHostAddress());
+        assertEquals("127.0.0.1", address.getHostName());
 
         InetSocketAddress ip6 = MAPPER.readValue(
                 q("2001:db8:85a3:8d3:1319:8a2e:370:7348"), InetSocketAddress.class);
-        assertEquals("2001:db8:85a3:8d3:1319:8a2e:370:7348", ip6.getAddress().getHostAddress());
+        assertEquals("2001:db8:85a3:8d3:1319:8a2e:370:7348", ip6.getHostName());
 
         InetSocketAddress ip6port = MAPPER.readValue(
                 q("[2001:db8:85a3:8d3:1319:8a2e:370:7348]:443"), InetSocketAddress.class);
-        assertEquals("2001:db8:85a3:8d3:1319:8a2e:370:7348", ip6port.getAddress().getHostAddress());
+        assertEquals("[2001:db8:85a3:8d3:1319:8a2e:370:7348]", ip6port.getHostName());
         assertEquals(443, ip6port.getPort());
 
         // should we try resolving host names? That requires connectivity...
@@ -191,6 +191,21 @@ public class JDKStringLikeTypeDeserTest
         address = MAPPER.readValue(q(HOST_AND_PORT), InetSocketAddress.class);
         assertEquals(HOST, address.getHostName());
         assertEquals(80, address.getPort());
+    }
+
+    // [databind#5951]: deserialization must not trigger DNS lookup (SSRF/DNS exfiltration)
+    @Test
+    public void testInetSocketAddressNotResolved() throws Exception
+    {
+        ObjectReader r = MAPPER.readerFor(InetSocketAddress.class);
+        for (String input : new String[] {
+                "localhost", "localhost:8080", "127.0.0.1", "127.0.0.1:80",
+                "::1", "[::1]:443", "[::1]"
+        }) {
+            InetSocketAddress address = r.readValue(q(input));
+            assertTrue(address.isUnresolved(), "Should not resolve '"+input+"'");
+            assertNull(address.getAddress(), "Should not resolve '"+input+"'");
+        }
     }
 
     @Test
